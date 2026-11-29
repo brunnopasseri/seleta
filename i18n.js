@@ -5,7 +5,9 @@
   const CHAVE = "seleta-lang";
   let lang;
   try { lang = localStorage.getItem(CHAVE); } catch {}
-  if (lang !== "pt" && lang !== "en") lang = /^pt/i.test(navigator.language || "pt") ? "pt" : "en";
+  const robo = /bot|crawl|spider|slurp|google|bing|yandex|duckduck|baidu|facebookexternalhit|whatsapp|lighthouse|headless/i.test(navigator.userAgent || "");
+  if (robo) lang = "pt"; /* buscadores e prévias de link sempre veem o site em português */
+  else if (lang !== "pt" && lang !== "en") lang = /^pt/i.test(navigator.language || "pt") ? "pt" : "en";
   const orig = new WeakMap();      // nó de texto → texto original em PT
   const origAttr = new WeakMap();  // elemento → { attr: original }
   const ATTRS = ["placeholder", "title", "aria-label", "alt"];
