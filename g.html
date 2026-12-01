@@ -46,6 +46,9 @@ textarea{font:400 15px/1.5 Montserrat,sans-serif;min-height:70px}
 .tile.on{outline-color:#f2f2f2}
 .btn:disabled{opacity:.5}
 .tile .marca{cursor:pointer;padding:0}
+.tile .curtir{position:absolute;top:8px;right:40px;width:26px;height:26px;border-radius:50%;border:0;padding:0;background:rgba(0,0,0,.28);color:#fff;font-size:15px;line-height:26px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .15s}
+.tile .curtir[aria-pressed="true"]{background:#fff;color:#c0392b;transform:scale(1.05)}
+#cCurtir[aria-pressed="true"]{color:#e0645a}
 .tile img{cursor:zoom-in}
 .tile .com{position:absolute;bottom:8px;right:8px;width:24px;height:24px;border-radius:50%;background:#f2f2f2;color:#111;display:grid;place-items:center;font-size:12px}
 main{padding:28px 0 100px}
@@ -166,12 +169,12 @@ body.t-claro{background:#f7f5f1;color:#171717}
   <div id="selecao">
     <div class="barra" id="fotos"><div class="wrap">
       <div class="medidor"><span id="mTxt"></span><div class="b"><i id="mBar"></i></div></div>
-      <div class="seg" role="group" aria-label="Filtro"><button id="fTodas" aria-pressed="true">Todas</button><button id="fMarc" aria-pressed="false">Selecionadas</button><button id="fDest" aria-pressed="false" class="hide">♥ Favoritas do fotógrafo</button></div>
+      <div class="seg" role="group" aria-label="Filtro"><button id="fTodas" aria-pressed="true">Todas</button><button id="fMarc" aria-pressed="false">Selecionadas</button><button id="fCurt" aria-pressed="false">♥ Curtidas</button><button id="fDest" aria-pressed="false" class="hide">♥ Favoritas do fotógrafo</button></div>
       <span class="salvo" id="salvo" role="status"></span>
       <button class="btn fill" id="enviar">Enviar seleção</button>
     </div></div>
     <main class="wrap">
-      <p class="mute small" style="margin-bottom:16px">Toque no círculo pra selecionar, ou na foto pra ver maior, comentar ou escolher a capa. Sua escolha fica salva enquanto você navega.</p>
+      <p class="mute small" style="margin-bottom:16px">Toque no círculo pra selecionar, no ♡ pra curtir as que mais gostou, ou na foto pra ver maior, comentar ou escolher a capa. Sua escolha fica salva enquanto você navega.</p>
       <div class="fotos" id="grade"></div>
     </main>
   </div>
@@ -184,6 +187,7 @@ body.t-claro{background:#f7f5f1;color:#171717}
   <div class="pe">
     <button class="btn ghost" id="cAnt" aria-label="Foto anterior">←</button>
     <button class="btn fill" id="cMarcar">Selecionar</button>
+    <button class="btn ghost" id="cCurtir" aria-pressed="false">♡ Curtir</button>
     <button class="btn ghost" id="cCapa">Usar como capa</button>
     <button class="btn ghost" id="cProx" aria-label="Próxima foto">→</button>
     <button class="btn ghost" id="cFechar">Fechar</button>
@@ -196,6 +200,8 @@ body.t-claro{background:#f7f5f1;color:#171717}
   <div class="card">
     <h2 id="mTitulo" style="margin-bottom:14px">Enviar sua seleção?</h2>
     <div id="mResumo"></div>
+    <label for="mRecado" class="small mute" style="display:block;margin:16px 0 6px">Quer deixar um recado para o fotógrafo? (opcional)</label>
+    <textarea id="mRecado" maxlength="1500" rows="3" placeholder="Ex.: capricha na pele, prefiro as fotos mais quentinhas…" style="width:100%;resize:vertical"></textarea>
     <p class="small mute" style="margin:14px 0">Depois de enviar, o fotógrafo recebe a lista. Se precisar mudar algo, é só falar com ele.</p>
     <div class="row"><button class="btn fill" id="mConfirmar">Enviar</button><button class="btn ghost" id="mVoltar">Voltar e revisar</button></div>
   </div>
@@ -203,8 +209,8 @@ body.t-claro{background:#f7f5f1;color:#171717}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="i18n.js?v=12"></script>
+<script src="i18n.js?v=13"></script>
 <script src="config.js?v=27"></script>
-<script src="g.js?v=15"></script>
+<script src="g.js?v=16"></script>
 </body>
 </html>

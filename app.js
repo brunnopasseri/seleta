@@ -496,16 +496,17 @@ async function novaGaleria(pre = {}) {
 }
 
 /* --- uma galeria --- */
-let G = null, fotos = [], marcadas = new Set(), coments = {}, abaG = "fotos";
+let G = null, fotos = [], marcadas = new Set(), curtidasC = new Set(), verSel = "sel", coments = {}, abaG = "fotos";
 ROTAS.galeria = async slug => {
   G = await q(sb.from("galerias").select("*, clientes(nome,whatsapp), trabalhos(titulo)").eq("slug", slug).maybeSingle());
   if (!G) return ir("#/galerias");
-  const [f, s, c] = await Promise.all([
+  const [f, s, c, ct] = await Promise.all([
     q(sb.from("fotos").select("*").eq("galeria_id", G.id).order("ordem")),
     q(sb.from("selecoes").select("foto_id").eq("galeria_id", G.id)),
-    q(sb.from("comentarios").select("foto_id,texto").eq("galeria_id", G.id))
+    q(sb.from("comentarios").select("foto_id,texto").eq("galeria_id", G.id)),
+    sb.from("curtidas").select("foto_id").eq("galeria_id", G.id).then(r => r.data || [])
   ]);
-  fotos = f; marcadas = new Set(s.map(x => x.foto_id)); coments = Object.fromEntries(c.map(x => [x.foto_id, x.texto]));
+  fotos = f; marcadas = new Set(s.map(x => x.foto_id)); curtidasC = new Set(ct.map(x => x.foto_id)); coments = Object.fromEntries(c.map(x => [x.foto_id, x.texto]));
   if (!G.capa_foto_id && fotos[0]) { G.capa_foto_id = fotos[0].id; sb.from("galerias").update({ capa_foto_id: fotos[0].id }).eq("id", G.id).then(() => {}); }
   if (G.so_entrega && !["entrega", "ajustes"].includes(abaG)) abaG = "entrega";
   if (!G.so_entrega && G.status === "enviada" && abaG === "fotos" && pintarGaleria.ultima !== G.id) abaG = "selecao";
@@ -554,6 +555,7 @@ function abaFotos() {
         ${f.destaque ? '<span class="favTag" title="Favorita do fotógrafo">♥</span>' : ""}
         <div class="acts">${pode("favoritas") ? "" : "<!--"}<button data-fav="${f.id}" title="${f.destaque ? "Tirar das favoritas" : "Marcar como favorita do fotógrafo"}" aria-label="Favorita: ${esc(f.nome_arquivo)}" aria-pressed="${!!f.destaque}">${f.destaque ? "♥" : "♡"}</button>${pode("favoritas") ? "" : "-->"}<button data-capa="${f.id}" title="Usar como capa" aria-label="Usar ${esc(f.nome_arquivo)} como capa">★</button><button data-del="${f.id}" title="Excluir" aria-label="Excluir ${esc(f.nome_arquivo)}">×</button></div>
         ${marcadas.has(f.id) ? '<span class="marca"></span>' : ""}
+        ${curtidasC.has(f.id) ? '<span class="curtTag" title="Curtida pelo cliente">♥</span>' : ""}
         ${coments[f.id] ? `<span class="com" title="${esc(coments[f.id])}"><svg><use href="#i-coment"/></svg></span>` : ""}
         <span class="nome">${esc(f.nome_arquivo)}</span>
       </div>`).join("") : `<div class="vazio" style="grid-column:1/-1">Nenhuma foto ainda.</div>`}</div>`;
@@ -583,25 +585,38 @@ function abaFotos() {
 
 function abaSelecao() {
   const n = marcadas.size, ex = G.permitir_extras === false ? 0 : Math.max(0, n - G.fotos_incluidas);
-  const sel = fotos.filter(f => marcadas.has(f.id));
+  const nCurt = fotos.filter(f => curtidasC.has(f.id)).length;
+  if (!nCurt) verSel = "sel";
+  const sel = fotos.filter(f => verSel === "curt" ? curtidasC.has(f.id) : verSel === "ambas" ? marcadas.has(f.id) || curtidasC.has(f.id) : marcadas.has(f.id));
   const nomes = sel.map(f => semExtensao(f.nome_arquivo));
+  const nv = sel.length;
   const comLista = fotos.filter(f => coments[f.id]);
   $("abaConteudo").innerHTML = `
     <div class="bloco">
       <h2>${G.status === "enviada" ? "Seleção recebida" + (G.enviada_em ? " em " + new Date(G.enviada_em).toLocaleDateString("pt-BR") : "") : n ? "Seleção em andamento (o cliente ainda não enviou)" : "Nenhuma foto marcada ainda"}</h2>
       <div class="resumo"><span>Marcadas<b>${n}</b></span><span>Incluídas<b>${Math.min(n, G.fotos_incluidas)}</b></span>${G.permitir_extras === false ? "" : `<span>Extras<b>${ex}</b></span><span>Valor das extras<b>${brl(ex * G.preco_extra)}</b></span>`}</div>
-      <label for="lr">Lista para o Lightroom: na Biblioteca, filtro de Texto → Nome do arquivo → Contém</label>
+      ${G.comentario_cliente ? `<div class="recadoCli"><span class="small mute">Recado do cliente</span><p>${esc(G.comentario_cliente)}</p></div>` : ""}
+      ${nCurt ? `<div class="seg segSel" role="group" aria-label="Quais fotos listar"><button data-v="sel" aria-pressed="${verSel === "sel"}">Selecionadas (${n})</button><button data-v="curt" aria-pressed="${verSel === "curt"}">♥ Curtidas pelo cliente (${nCurt})</button><button data-v="ambas" aria-pressed="${verSel === "ambas"}">As duas</button></div>` : ""}
+      <label for="lr">Nomes dos arquivos (${nv})</label>
       <textarea id="lr" readonly>${esc(nomes.join(", "))}</textarea>
       <div class="acoes" style="margin-top:12px">
-        <button class="btn fill sm" id="copLr" ${n ? "" : "disabled"}>Copiar lista</button>
+        <button class="btn fill sm" data-cop="lr" ${nv ? "" : "disabled"}>Copiar para o Lightroom</button>
+        <button class="btn ghost sm" data-cop="win" ${nv ? "" : "disabled"}>Buscar no Windows</button>
+        <button class="btn ghost sm" data-cop="mac" ${nv ? "" : "disabled"}>Buscar no Mac</button>
         ${ex > 0 ? `<button class="btn ghost sm" id="lancar">Lançar ${brl(ex * G.preco_extra)} de extras no financeiro</button>` : ""}
         ${G.status === "enviada" ? `<button class="btn fill sm" id="irEnt2">Enviar fotos tratadas</button>` : ""}
         ${G.status === "enviada" ? `<button class="btn ghost sm" id="reabrir">Reabrir para o cliente</button>` : ""}
       </div>
       ${comLista.length ? `<div class="coms"><h2>Comentários do cliente (${comLista.length})</h2><ul>${comLista.map(f => `<li><strong>${esc(semExtensao(f.nome_arquivo))}:</strong> ${esc(coments[f.id])}</li>`).join("")}</ul></div>` : ""}
     </div>
-    ${sel.length ? `<div class="fotos" style="margin-top:18px">${sel.map(f => `<div class="tile on"><img src="${esc(urlFoto(f.caminho))}" alt="" loading="lazy"><span class="marca"></span>${coments[f.id] ? `<span class="com"><svg><use href="#i-coment"/></svg></span>` : ""}<span class="nome">${esc(f.nome_arquivo)}</span></div>`).join("")}</div>` : ""}`;
-  if ($("copLr")) $("copLr").onclick = async () => { try { await navigator.clipboard.writeText($("lr").value); toast("Lista copiada"); } catch { $("lr").select(); } };
+    <p class="small mute" style="margin-top:10px">Lightroom: na Biblioteca, filtro de Texto → Nome do arquivo → Contém. Windows: cole na busca da pasta (Explorador de Arquivos). Mac: cole na busca do Finder com a pasta aberta.</p>
+    ${sel.length ? `<div class="fotos" style="margin-top:18px">${sel.map(f => `<div class="tile${marcadas.has(f.id) ? " on" : ""}">${curtidasC.has(f.id) ? '<span class="curtTag" title="Curtida pelo cliente">♥</span>' : ""}<img src="${esc(urlFoto(f.caminho))}" alt="" loading="lazy"><span class="marca"></span>${coments[f.id] ? `<span class="com"><svg><use href="#i-coment"/></svg></span>` : ""}<span class="nome">${esc(f.nome_arquivo)}</span></div>`).join("")}</div>` : ""}`;
+  const formatos = { lr: nomes.join(", "), win: nomes.map(x => `"${x}"`).join(" OR "), mac: nomes.join(" OR ") };
+  document.querySelectorAll("[data-cop]").forEach(b => b.onclick = async () => {
+    const t = formatos[b.dataset.cop]; $("lr").value = t;
+    try { await navigator.clipboard.writeText(t); toast({ lr: "Lista copiada para o Lightroom", win: "Copiado: cole na busca do Windows", mac: "Copiado: cole na busca do Finder" }[b.dataset.cop]); } catch { $("lr").select(); }
+  });
+  document.querySelectorAll(".segSel button").forEach(b => b.onclick = () => { verSel = b.dataset.v; abaSelecao(); });
   if ($("irEnt2")) $("irEnt2").onclick = () => { abaG = "entrega"; pintarGaleria(); };
   if ($("reabrir")) $("reabrir").onclick = async () => { try { await q(sb.from("galerias").update({ status: "aberta", enviada_em: null }).eq("id", G.id)); G.status = "aberta"; toast("Galeria reaberta para o cliente"); pintarGaleria(); } catch (e) { erro(e); } };
   if ($("lancar")) $("lancar").onclick = async () => {

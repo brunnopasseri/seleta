@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle("hide", !on);
 const slug = window.CAMINHO_GALERIA || new URLSearchParams(location.search).get("g") || "";
 const chaveCod = "seleta-cod-" + slug;
-let cod = "", g = null, marc = new Set(), coms = {}, so = false, soDest = false, atual = -1, timer = null, enviando = false;
+let cod = "", g = null, marc = new Set(), curt = new Set(), recado = "", soCurt = false, coms = {}, so = false, soDest = false, atual = -1, timer = null, enviando = false;
 
 const lerCod = () => { try { return sessionStorage.getItem(chaveCod) || ""; } catch { return ""; } };
 const gravarCod = v => { try { sessionStorage.setItem(chaveCod, v); } catch {} };
@@ -14,6 +14,7 @@ async function abrir(codigo) {
   const { data, error } = await sb.rpc("abrir_galeria", { p_slug: slug, p_codigo: codigo });
   if (error) { show("vCodigo", true); $("cErro").textContent = codigo ? "Código incorreto. Confira a mensagem do fotógrafo." : ""; return; }
   cod = codigo; gravarCod(codigo); g = data; marc = new Set(g.marcadas || []); coms = g.comentarios || {};
+  try { const r = await sb.rpc("minhas_curtidas", { p_slug: slug, p_codigo: codigo }); if (!r.error && r.data) { curt = new Set(r.data.curtidas || []); recado = r.data.comentario || ""; } } catch {}
   show("vCodigo", false);
   const nivel = g.nivel ?? 3;
   if (nivel === 0) { document.body.innerHTML = '<main style="min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;font-family:Montserrat,sans-serif"><div><h1 style="font-weight:400;font-size:26px;margin-bottom:10px">Galeria temporariamente indisponível</h1><p style="opacity:.7">Fale com o fotógrafo para mais informações.</p></div></main>'; return; }
@@ -70,15 +71,16 @@ function medidor() {
   $("enviar").disabled = n === 0;
 }
 function pintar() {
-  const lista = g.fotos.map((f, i) => ({ f, i })).filter(o => (!so || marc.has(o.f.id)) && (!soDest || o.f.destaque));
+  const lista = g.fotos.map((f, i) => ({ f, i })).filter(o => (!so || marc.has(o.f.id)) && (!soDest || o.f.destaque) && (!soCurt || curt.has(o.f.id)));
   $("grade").innerHTML = lista.length ? lista.map(({ f, i }) => `
     <div class="tile${marc.has(f.id) ? " on" : ""}" data-i="${i}">
       <img src="${esc(urlFoto(f.caminho))}" alt="Foto ${i + 1}" loading="lazy" data-ver="${i}">
       <button class="marca" data-marcar="${i}" aria-pressed="${marc.has(f.id)}" aria-label="Selecionar foto ${i + 1}"></button>
+      <button class="curtir" data-curtir="${i}" aria-pressed="${curt.has(f.id)}" aria-label="Curtir foto ${i + 1}" title="Curtir">${curt.has(f.id) ? "♥" : "♡"}</button>
       ${f.destaque ? `<span class="fav" title="O fotógrafo amou esta">♥ Favorita</span>` : ""}
       ${coms[f.id] ? `<span class="com" title="${esc(coms[f.id])}">✎</span>` : ""}
       <span class="nome">${esc(semExtensao(f.nome))}</span>
-    </div>`).join("") : `<div class="vazio" style="grid-column:1/-1">${so ? "Nenhuma foto marcada ainda." : soDest ? "Nenhuma favorita." : "O fotógrafo ainda não subiu as fotos."}</div>`;
+    </div>`).join("") : `<div class="vazio" style="grid-column:1/-1">${so ? "Nenhuma foto marcada ainda." : soDest ? "Nenhuma favorita." : soCurt ? "Você ainda não curtiu nenhuma foto. Toque no ♡ das que mais gostou." : "O fotógrafo ainda não subiu as fotos."}</div>`;
   medidor();
 }
 function alternar(i) {
@@ -101,12 +103,22 @@ async function salvar(enviar = false) {
   $("salvo").textContent = r.error ? "Não salvou, tente de novo" : "Salvo";
   return r;
 }
+async function curtir(i) {
+  const id = g.fotos[i].id, on = !curt.has(id);
+  on ? curt.add(id) : curt.delete(id);
+  const t = document.querySelector(`.tile[data-i="${i}"] .curtir`);
+  if (soCurt) pintar(); else if (t) { t.textContent = on ? "♥" : "♡"; t.setAttribute("aria-pressed", on); }
+  if (atual === i) pintarCaixaBotoes();
+  const { error } = await sb.rpc("curtir_foto", { p_slug: slug, p_codigo: cod, p_foto: id, p_on: on });
+  $("salvo").textContent = error ? "Não salvou, tente de novo" : on ? "Curtida salva" : "Salvo";
+}
 $("grade").onclick = e => {
   const m = e.target.closest("[data-marcar]"); if (m) return alternar(+m.dataset.marcar);
+  const ct = e.target.closest("[data-curtir]"); if (ct) return curtir(+ct.dataset.curtir);
   const v = e.target.closest("[data-ver]"); if (v) caixa(+v.dataset.ver);
 };
-const filtro = m => { so = m === "marc"; soDest = m === "dest"; $("fTodas").setAttribute("aria-pressed", m === "todas"); $("fMarc").setAttribute("aria-pressed", so); $("fDest").setAttribute("aria-pressed", soDest); pintar(); };
-$("fTodas").onclick = () => filtro("todas"); $("fMarc").onclick = () => filtro("marc"); $("fDest").onclick = () => filtro("dest");
+const filtro = m => { so = m === "marc"; soDest = m === "dest"; soCurt = m === "curt"; $("fTodas").setAttribute("aria-pressed", m === "todas"); $("fMarc").setAttribute("aria-pressed", so); $("fCurt").setAttribute("aria-pressed", soCurt); $("fDest").setAttribute("aria-pressed", soDest); pintar(); };
+$("fTodas").onclick = () => filtro("todas"); $("fMarc").onclick = () => filtro("marc"); $("fCurt").onclick = () => filtro("curt"); $("fDest").onclick = () => filtro("dest");
 
 /* foto ampliada + comentário */
 function caixa(i) {
@@ -122,6 +134,7 @@ function pintarCaixaBotoes() {
   const sel = marc.has(f.id);
   $("cMarcar").textContent = sel ? "Selecionada" : "Selecionar";
   $("cMarcar").classList.toggle("fill", !sel); $("cMarcar").classList.toggle("ghost", sel);
+  const ct = curt.has(f.id); $("cCurtir").textContent = ct ? "♥ Curtida" : "♡ Curtir"; $("cCurtir").setAttribute("aria-pressed", ct);
   $("cCapa").textContent = capaAtual === f.caminho ? "É a capa" : "Usar como capa";
   $("cCapa").disabled = capaAtual === f.caminho;
 }
@@ -129,6 +142,7 @@ let capaAtual = null;
 const fechar = () => { atual = -1; show("caixa", false); pintar(); };
 $("cFechar").onclick = fechar;
 $("cMarcar").onclick = () => alternar(atual);
+$("cCurtir").onclick = () => curtir(atual);
 $("cAnt").onclick = () => caixa((atual - 1 + g.fotos.length) % g.fotos.length);
 $("cProx").onclick = () => caixa((atual + 1) % g.fotos.length);
 $("cCapa").onclick = async () => {
@@ -159,12 +173,16 @@ $("enviar").onclick = () => {
   $("mResumo").innerHTML = `<div class="linha"><span>Fotos selecionadas</span><b>${n}</b></div>`
     + (mostra() ? `<div class="linha"><span>Incluídas no pacote</span><b>${Math.min(n, g.incluidas)}</b></div>` : "")
     + (mostra() && ex ? `<div class="linha"><span>Fotos extras</span><b>${ex}</b></div><div class="linha"><span>Valor das extras</span><b>${brl(ex * g.preco_extra)}</b></div>` : "")
+    + (curt.size ? `<div class="linha"><span>Fotos curtidas</span><b>${curt.size}</b></div>` : "")
     + (nc ? `<div class="linha"><span>Comentários</span><b>${nc}</b></div>` : "");
+  $("mRecado").value = recado;
   show("modal", true); $("mConfirmar").focus();
 };
 $("mVoltar").onclick = () => show("modal", false);
 $("mConfirmar").onclick = async () => {
   if (enviando) return; enviando = true; $("mConfirmar").disabled = true;
+  const txt = $("mRecado").value.trim();
+  if (txt !== recado) { const r = await sb.rpc("comentar_selecao", { p_slug: slug, p_codigo: cod, p_texto: txt }); if (!r.error) recado = txt; }
   const { error } = await salvar(true);
   enviando = false; $("mConfirmar").disabled = false;
   if (error) { $("mResumo").insertAdjacentHTML("beforeend", `<p class="small" style="color:#ff9b9b;margin-top:10px">Não deu certo: ${esc(error.message)}</p>`); return; }

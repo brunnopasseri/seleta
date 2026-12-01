@@ -448,3 +448,11 @@ button.num:hover{border-color:var(--ink)}
 .confirmaCaixa h2{margin:10px 0 8px}
 .cfIco{width:44px;height:44px;border-radius:12px;background:#fde8e6;color:#c4382f;display:grid;place-items:center}.cfIco svg{width:22px;height:22px}
 [data-theme=dark] .cfIco{background:#45201c;color:#ffaba3}
+
+.curtTag{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;background:#fff;color:#c0392b;display:grid;place-items:center;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.25);z-index:1}
+.tile .favTag~.curtTag{left:38px}.tile .capaTag~.curtTag{top:36px}
+.recadoCli{background:var(--soft);border-radius:12px;padding:12px 14px;margin:4px 0 16px}
+.recadoCli p{margin:4px 0 0;white-space:pre-wrap;line-height:1.55}
+.segSel{display:inline-flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.segSel button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;color:inherit}
+.segSel button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
