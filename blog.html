@@ -43,6 +43,7 @@ body{background:#fafaf8}
 .pontos{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:3;display:flex;gap:8px}
 .pontos button{width:26px;height:3px;border:0;border-radius:2px;background:rgba(255,255,255,.35);cursor:pointer;padding:0}
 .pontos button[aria-current=true]{background:#fff}
+@media(max-width:700px){.setaC{display:none}.pontos{bottom:18px}.pontos button{width:8px;height:8px;border-radius:50%}.pontos button[aria-current=true]{width:22px;border-radius:4px}}
 .listaB{max-width:1100px;margin:0 auto;padding:64px max(4vw,16px) 0}
 .listaB h2.sec{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);font-weight:500;margin-bottom:24px}
 .post{display:grid;grid-template-columns:1.1fr 1fr;gap:34px;align-items:center;padding:28px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}
@@ -114,8 +115,11 @@ function render() {
   const auto = () => { clearInterval(timer); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) timer = setInterval(() => ir(atual + 1), 6500); };
   m.querySelector(".setaC.a").onclick = () => { ir(atual - 1); auto(); };
   m.querySelector(".setaC.p").onclick = () => { ir(atual + 1); auto(); };
+  { const car = m.querySelector(".pontos").parentElement; let x0 = null;
+    car.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+    car.addEventListener("touchend", e => { if (x0 == null) return; const d = e.changedTouches[0].clientX - x0; if (Math.abs(d) > 45) { ir(atual + (d < 0 ? 1 : -1)); auto(); } x0 = null; }); }
   pt.forEach((b, i) => b.onclick = () => { ir(i); auto(); });
-  const car = m.querySelector(".carrossel"); car.onmouseenter = () => clearInterval(timer); car.onmouseleave = auto;
+  const car = m.querySelector(".carrossel"); if (matchMedia("(hover: hover)").matches) { car.onmouseenter = () => clearInterval(timer); car.onmouseleave = auto; }
   auto();
 }
 render();
