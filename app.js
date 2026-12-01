@@ -1343,11 +1343,11 @@ ROTAS.tarefas = async () => {
 /* ============ PLANO E COBRANÇA ============ */
 const PLANOS = [
   { id: "essencial", nome: "Essencial", m: 24.9, desc: "Para quem está começando a entregar com profissionalismo.",
-    itens: ["20 GB de armazenamento", "15 galerias ativas", "Seleção com limite do pacote e fotos extras", "Entrega de fotos tratadas", "Clientes, agenda, tarefas e financeiro", "Marca d'água padrão da Seleta"] },
+    itens: ["20 GB · cerca de 50 ensaios completos", "15 galerias ativas", "Seleção com limite do pacote e fotos extras", "Entrega de fotos tratadas", "Clientes, agenda, tarefas e financeiro", "Marca d'água padrão da Seleta"] },
   { id: "profissional", nome: "Profissional", m: 44.9, rec: true, desc: "Para o estúdio que quer crescer: sua marca, seu visual e o CRM.",
-    itens: ["80 GB de armazenamento", "60 galerias ativas", "Marca d'água com seu logo ou nome", "Galeria com o seu visual: capas, temas e fontes", "Aprovação de álbum", "CRM: funil, conversas e relatórios", "Favoritas do fotógrafo e proteção contra print"] },
+    itens: ["80 GB · cerca de 200 ensaios completos", "60 galerias ativas", "Marca d'água com seu logo ou nome", "Galeria com o seu visual: capas, temas e fontes", "Aprovação de álbum", "CRM: funil, conversas e relatórios", "Favoritas do fotógrafo e proteção contra print"] },
   { id: "estudio", nome: "Estúdio", m: 84.9, desc: "Para estúdios com alto volume e equipe.",
-    itens: ["250 GB de armazenamento", "Galerias ilimitadas", "Tudo do Profissional", "Sem \"feito com Seleta\" na galeria", "Domínio próprio (em breve)", "Até 3 usuários (em breve)"] }
+    itens: ["250 GB · cerca de 700 ensaios completos", "Galerias ilimitadas", "Tudo do Profissional", "Sem \"feito com Seleta\" na galeria", "Domínio próprio (em breve)", "Até 3 usuários (em breve)"] }
 ];
 /* ---- níveis e recursos ---- */
 const ehAdmin = () => (user?.email || "").toLowerCase() === "brunnopasseri@gmail.com";
