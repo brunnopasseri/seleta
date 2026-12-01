@@ -180,7 +180,7 @@ if (!slug) { show("vCodigo", true); $("cErro").textContent = "Link incompleto. A
 else { const c = lerCod(); c ? abrir(c) : show("vCodigo", true); }
 
 /* ============ entrega das fotos finais ============ */
-const urlE = c => sb.storage.from("entregas").getPublicUrl(c).data.publicUrl;
+const urlE = c => urlArquivo("entregas", c);
 const mbE = b => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace(".", ",") + " MB";
 const svgBaixar = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 let selE = new Set(), modoSel = false, baixando = false;

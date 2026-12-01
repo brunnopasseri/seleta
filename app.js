@@ -260,10 +260,12 @@ async function slugAlbumLivre(titulo, ignorarId) {
   let s = base, i = 2; while (usados.has(s)) s = `${base}-${i++}`;
   return s;
 }
+function limiteGB() { return ehAdmin() ? 250 : (SELETA.limitesGB[estudio?.plano] || 1); }
 async function atualizarUso() {
   const { data } = await sb.rpc("espaco_usado");
-  const b = Number(data || 0), pct = Math.min(100, b / SELETA.limiteBytes * 100);
-  $("uso").innerHTML = `${(b / 1048576).toFixed(0)} MB de 1 GB usados<span class="barra"><i style="width:${pct.toFixed(1)}%"></i></span>`;
+  const gb = limiteGB(), b = Number(data || 0), pct = Math.min(100, b / (gb * 1073741824) * 100);
+  const usado = b < 1073741824 ? `${(b / 1048576).toFixed(0)} MB` : `${(b / 1073741824).toFixed(1).replace(".", ",")} GB`;
+  $("uso").innerHTML = `${usado} de ${gb} GB usados<span class="barra"><i style="width:${pct.toFixed(1)}%"></i></span>`;
 }
 
 /* ============ rotas ============ */
@@ -390,7 +392,6 @@ function ativarLote({ lista, botao, nome, nomePlural, excluir }) {
   };
   return { atualizar: pintar };
 }
-async function removerArquivos(bucket, caminhos) { for (let i = 0; i < caminhos.length; i += 100) await sb.storage.from(bucket).remove(caminhos.slice(i, i + 100)); }
 async function excluirGalerias(ids) {
   for (const id of ids) {
     const f = (await q(sb.from("fotos").select("caminho").eq("galeria_id", id))).map(x => x.caminho);
@@ -570,7 +571,7 @@ function abaFotos() {
       if (dl) {
         const f = fotos.find(x => x.id === dl.dataset.del);
         if (!confirm(`Excluir ${f.nome_arquivo}?`)) return;
-        await sb.storage.from("fotos").remove([f.caminho]);
+        await removerArquivos("fotos", [f.caminho]);
         await q(sb.from("fotos").delete().eq("id", f.id));
         fotos = fotos.filter(x => x.id !== f.id); marcadas.delete(f.id);
         if (G.capa_foto_id === f.id) G.capa_foto_id = null;
@@ -609,7 +610,7 @@ function abaSelecao() {
   };
 }
 
-const urlEntrega = c => sb.storage.from("entregas").getPublicUrl(c).data.publicUrl;
+const urlEntrega = c => urlArquivo("entregas", c);
 const mb = b => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace(".", ",") + " MB";
 let entregas = [];
 async function abaEntrega() {
@@ -676,7 +677,7 @@ async function abaEntrega() {
       if (dl) {
         const f = entregas.find(x => x.id === dl.dataset.del);
         if (!confirm(`Excluir ${f.nome_arquivo} da entrega?`)) return;
-        await sb.storage.from("entregas").remove([f.caminho]);
+        await removerArquivos("entregas", [f.caminho]);
         await q(sb.from("entregas").delete().eq("id", f.id));
         if (G.entrega_capa === f.caminho) { G.entrega_capa = null; await sb.from("galerias").update({ entrega_capa: null }).eq("id", G.id); }
         atualizarUso(); abaEntrega();
@@ -707,9 +708,8 @@ async function enviarEntrega(files) {
         const blob = otim && /jpeg|png|webp/.test(f.type) ? await otimizarFinal(f) : f;
         if (blob.size > 50 * 1048576) { grandes++; throw new Error("maior que 50 MB"); }
         const ext = blob.type === "image/jpeg" ? "jpg" : (f.name.split(".").pop() || "jpg").toLowerCase();
-        const caminho = `${user.id}/${gid}/${crypto.randomUUID()}.${ext}`;
-        const up = await sb.storage.from("entregas").upload(caminho, blob, { contentType: blob.type || f.type, cacheControl: "31536000" });
-        if (up.error) throw up.error;
+        let caminho = `${user.id}/${gid}/${crypto.randomUUID()}.${ext}`;
+        caminho = await enviarArquivo("entregas", caminho, blob, blob.type || f.type);
         const nome = otim ? f.name.replace(/\.[^.]+$/, "") + ".jpg" : f.name;
         entregas.push(await q(sb.from("entregas").insert({ galeria_id: gid, nome_arquivo: nome, caminho, bytes: blob.size, ordem }).select().single()));
       } catch (err) { falhas++; console.error(f.name, err); }
@@ -766,9 +766,9 @@ async function excluirAlbum() {
   if (!confirm(`Excluir a galeria “${G.titulo}” e as ${fotos.length} fotos?\n\nO link do cliente para de funcionar. Isso não pode ser desfeito.`)) return;
   try {
     const cam = fotos.map(f => f.caminho);
-    for (let i = 0; i < cam.length; i += 100) await sb.storage.from("fotos").remove(cam.slice(i, i + 100));
+    await removerArquivos("fotos", cam);
     const ent = (await q(sb.from("entregas").select("caminho").eq("galeria_id", G.id))).map(e => e.caminho);
-    for (let i = 0; i < ent.length; i += 100) await sb.storage.from("entregas").remove(ent.slice(i, i + 100));
+    await removerArquivos("entregas", ent);
     await q(sb.from("galerias").delete().eq("id", G.id));
     atualizarUso(); toast("Galeria excluída"); ir("#/galerias");
   } catch (e) { erro(e); }
@@ -842,9 +842,8 @@ async function enviarFotos(files) {
       const { f, ordem } = fila.shift();
       try {
         const blob = await previa(f, marca);
-        const caminho = `${user.id}/${gid}/${crypto.randomUUID()}.jpg`;
-        const up = await sb.storage.from("fotos").upload(caminho, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-        if (up.error) throw up.error;
+        let caminho = `${user.id}/${gid}/${crypto.randomUUID()}.jpg`;
+        caminho = await enviarArquivo("fotos", caminho, blob, "image/jpeg");
         fotos.push(await q(sb.from("fotos").insert({ galeria_id: gid, nome_arquivo: f.name, caminho, ordem }).select().single()));
       } catch (err) { falhas++; console.error(f.name, err); }
       feitos++; passo();
@@ -1134,7 +1133,7 @@ ROTAS.config = async sub => {
             <button class="btn fill">Salvar marca d'água</button></div>
         </div>
       </form>
-      <div class="bloco"><h2>Conta</h2><p>${esc(user.email)}</p><p class="small mute" style="margin:6px 0 16px">Plano de teste · 1 GB de armazenamento</p><button class="btn ghost" id="sair2">Sair</button></div>
+      <div class="bloco"><h2>Conta</h2><p>${esc(user.email)}</p><p class="small mute" style="margin:6px 0 16px">${esc({ teste: "Plano de teste", essencial: "Plano Essencial", profissional: "Plano Profissional", estudio: "Plano Estúdio" }[estudio.plano] || "Plano")} · ${limiteGB()} GB de armazenamento</p><button class="btn ghost" id="sair2">Sair</button></div>
     </div>`;
   let mTipo = estudio.marca_tipo || "texto", mFonte = estudio.marca_fonte || "moderna", mUrl = estudio.marca_url || estudio.logo_url || null, fotoPrev = null;
   const capaRec = await sb.from("fotos").select("caminho").order("criado_em", { ascending: false }).limit(1).maybeSingle();
@@ -1182,9 +1181,8 @@ ROTAS.config = async sub => {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 3 * 1048576) return toast("Use um arquivo de até 3 MB");
     try {
-      const cam = `${user.id}/estudio/marca-${Date.now()}.${f.type === "image/webp" ? "webp" : "png"}`;
-      const up = await sb.storage.from("fotos").upload(cam, f, { contentType: f.type, cacheControl: "31536000" });
-      if (up.error) throw up.error;
+      let cam = `${user.id}/estudio/marca-${Date.now()}.${f.type === "image/webp" ? "webp" : "png"}`;
+      cam = await enviarArquivo("fotos", cam, f, f.type);
       mUrl = urlFoto(cam); logoBranco = null;
       C().querySelector(".quadroMarca").innerHTML = `<img src="${esc(mUrl)}" alt="Marca d'água">`;
       toast("Imagem carregada. Clique em Salvar para usar."); desenhar();
@@ -1212,9 +1210,8 @@ ROTAS.config = async sub => {
     if (f.size > 3 * 1048576) return toast("Use um arquivo de até 3 MB");
     try {
       const ext = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
-      const cam = `${user.id}/estudio/logo-${Date.now()}.${ext}`;
-      const up = await sb.storage.from("fotos").upload(cam, f, { contentType: f.type, cacheControl: "31536000" });
-      if (up.error) throw up.error;
+      let cam = `${user.id}/estudio/logo-${Date.now()}.${ext}`;
+      cam = await enviarArquivo("fotos", cam, f, f.type);
       Object.assign(estudio, await q(sb.from("estudios").update({ logo_url: urlFoto(cam) }).eq("id", user.id).select().single()));
       logoBranco = null; toast("Logo atualizado"); rota();
     } catch (err) { erro(err); }
@@ -1228,18 +1225,17 @@ ROTAS.config = async sub => {
       const lado = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 400;
       c.getContext("2d").drawImage(bmp, (bmp.width - lado) / 2, (bmp.height - lado) / 2, lado, lado, 0, 0, 400, 400); bmp.close?.();
       const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.88));
-      const cam = `${user.id}/estudio/perfil-${Date.now()}.jpg`;
-      const up = await sb.storage.from("fotos").upload(cam, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-      if (up.error) throw up.error;
+      let cam = `${user.id}/estudio/perfil-${Date.now()}.jpg`;
+      cam = await enviarArquivo("fotos", cam, blob, "image/jpeg");
       const antigo = estudio.foto_url;
       Object.assign(estudio, await q(sb.from("estudios").update({ foto_url: urlFoto(cam) }).eq("id", user.id).select().single()));
-      if (antigo) { const m = antigo.split("/fotos/")[1]; if (m) sb.storage.from("fotos").remove([decodeURIComponent(m)]); }
+      if (antigo) { const m = caminhoDeUrl(antigo); if (m) removerArquivos("fotos", [m]).catch(() => {}); }
       pintarConta(); toast("Foto de perfil atualizada"); rota();
     } catch (err) { erro(err); }
   };
   if ($("tirarFoto")) $("tirarFoto").onclick = async () => {
     try { const antigo = estudio.foto_url; Object.assign(estudio, await q(sb.from("estudios").update({ foto_url: null }).eq("id", user.id).select().single()));
-      const m = antigo?.split("/fotos/")[1]; if (m) sb.storage.from("fotos").remove([decodeURIComponent(m)]);
+      const m = caminhoDeUrl(antigo); if (m) removerArquivos("fotos", [m]).catch(() => {});
       pintarConta(); rota(); } catch (err) { erro(err); }
   };
   if (sub === "perfil") $("perfil").scrollIntoView({ block: "start" });
@@ -1742,7 +1738,7 @@ ROTAS.diagramacao = async slug => {
   document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { versaoVer.v = +b.dataset.v; rota(); });
   $("exD").onclick = async () => {
     if (!confirm(`Excluir “${D.titulo}” com todas as versões? O link do cliente para de funcionar.`)) return;
-    try { const cam = ls.map(l => l.caminho); for (let i = 0; i < cam.length; i += 100) await sb.storage.from("fotos").remove(cam.slice(i, i + 100));
+    try { const cam = ls.map(l => l.caminho); await removerArquivos("fotos", cam);
       await q(sb.from("diagramacoes").delete().eq("id", D.id)); atualizarUso(); toast("Excluído"); ir("#/diagramacoes"); } catch (e) { erro(e); }
   };
   if ($("arqL")) {
@@ -1760,7 +1756,7 @@ ROTAS.diagramacao = async slug => {
   };
   C().querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     const l = lv.find(x => x.id === b.dataset.del); if (!confirm("Excluir esta lâmina?")) return;
-    try { await sb.storage.from("fotos").remove([l.caminho]); await q(sb.from("laminas").delete().eq("id", l.id)); atualizarUso(); rota(); } catch (e) { erro(e); }
+    try { await removerArquivos("fotos", [l.caminho]); await q(sb.from("laminas").delete().eq("id", l.id)); atualizarUso(); rota(); } catch (e) { erro(e); }
   });
 };
 async function otimizarLamina(file) {
@@ -1779,9 +1775,8 @@ async function enviarLaminas(files, versao, inicio, silencioso) {
     if (prog) prog.textContent = `Enviando lâmina ${i + 1} de ${files.length}…`;
     try {
       const { blob, w, h } = await otimizarLamina(f);
-      const cam = `${user.id}/diag/${did}/v${versao}-${Date.now()}-${i}.jpg`;
-      const up = await sb.storage.from("fotos").upload(cam, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-      if (up.error) throw up.error;
+      let cam = `${user.id}/diag/${did}/v${versao}-${Date.now()}-${i}.jpg`;
+      cam = await enviarArquivo("fotos", cam, blob, "image/jpeg");
       await q(sb.from("laminas").insert({ diagramacao_id: did, versao, ordem: inicio + i, caminho: cam, largura: w, altura: h }));
       ok++;
     } catch (e) { erro(e); }
