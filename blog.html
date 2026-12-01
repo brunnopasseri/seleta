@@ -70,7 +70,7 @@ body{background:#fafaf8}
 <div class="dir"><span data-seletor-lang></span><a class="entrar" href="app.html">Entrar</a><a class="btn sm fill" href="app.html?criar">Começar grátis</a></div></div></header>
 
 <main id="blog" data-sem-traducao></main>
-<script src="blog-posts.js?v=1"></script>
+<script src="blog-posts.js?v=2"></script>
 <script>
 {
 const U = (i, w) => `https://images.unsplash.com/photo-${i}?w=${w}&q=72&auto=format&fit=crop`;
@@ -89,6 +89,8 @@ function render() {
     const a = POSTS.find(x => x.slug === p);
     if (!a) { m.innerHTML = `<div class="artigo"><a class="volta" href="blog.html">${t.volta}</a><p style="margin-top:30px">${t.nao}</p></div>`; return; }
     document.title = a.titulo[l] + " · Seleta";
+    const md = document.querySelector('meta[name="description"]'); if (md) md.setAttribute("content", a.resumo[l]);
+    const cn = document.querySelector('link[rel="canonical"]'); if (cn) cn.setAttribute("href", "https://seleta.fot.br/blog.html?p=" + a.slug);
     m.innerHTML = `<article class="artigo"><a class="volta" href="blog.html">${t.volta}</a><br><span class="cat">${esc(a.cat[l])}</span>
       <h1>${esc(a.titulo[l])}</h1><p class="meta">${dataF(a.data)} · ${a.min} ${t.min}</p>
       <div class="im" style="background-image:url('${U(a.img, 1400)}')"></div><div class="corpo">${a.corpo[l]}</div>
