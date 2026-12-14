@@ -150,10 +150,13 @@ $("sino").onclick = e => { e.stopPropagation(); alternarPop("sino", "notifs"); i
 /* notificações lidas: guardadas neste aparelho, por usuário */
 let notifAtuais = [];
 const chaveLidas = () => "seleta-lidas-" + (user?.id || "");
-const lerLidas = () => { try { return new Set(JSON.parse(localStorage.getItem(chaveLidas()) || "[]")); } catch { return new Set(); } };
+const lerLidas = () => { let loc = []; try { loc = JSON.parse(localStorage.getItem(chaveLidas()) || "[]"); } catch {} return new Set([...(Array.isArray(estudio?.notifs_lidas) ? estudio.notifs_lidas : []), ...loc]); };
 function marcarLidas() {
   const lidas = lerLidas(); notifAtuais.forEach(k => lidas.add(k));
-  try { localStorage.setItem(chaveLidas(), JSON.stringify([...lidas].slice(-300))); } catch {}
+  const lista = [...lidas].slice(-300);
+  try { localStorage.setItem(chaveLidas(), JSON.stringify(lista)); } catch {}
+  const antes = Array.isArray(estudio?.notifs_lidas) ? estudio.notifs_lidas : [];
+  if (user && estudio && (lista.length !== antes.length || lista.some((k, i) => k !== antes[i]))) { estudio.notifs_lidas = lista; sb.from("estudios").update({ notifs_lidas: lista }).eq("id", user.id).then(({ error }) => { if (error) console.error(error); }); }
   show("badge", false);
   setTimeout(() => $("notifs").querySelectorAll(".item.nova").forEach(i => i.classList.remove("nova")), 1500);
 }
@@ -205,7 +208,7 @@ async function notificacoes() {
       q(sb.from("galerias").select("slug,titulo,cliente_nome,prazo").eq("status", "aberta").eq("so_entrega", false).not("prazo", "is", null).lte("prazo", ymd(em2)).order("prazo").limit(8))
     ]);
     const total = sel.length + atr.length + tar.length + dg.length + pz.length;
-    const kS = g => "s:" + g.slug + ":" + (g.enviada_em || ""), kP = g => "p:" + g.slug + ":" + g.prazo + ":" + (g.prazo <= hoje() ? hoje() : ""), kD = d => "d:" + d.slug + ":" + (d.respondido_em || ""), kA = p => "a:" + p.descricao + ":" + p.vencimento, kT = t => "t:" + t.id + ":" + t.vencimento;
+    const kS = g => "s:" + g.slug + ":" + (g.enviada_em || ""), kP = g => "p:" + g.slug + ":" + g.prazo + ":" + (g.prazo < hoje() ? "v" : g.prazo === hoje() ? "h" : ""), kD = d => "d:" + d.slug + ":" + (d.respondido_em || ""), kA = p => "a:" + p.descricao + ":" + p.vencimento, kT = t => "t:" + t.id + ":" + t.vencimento;
     notifAtuais = [...sel.map(kS), ...pz.map(kP), ...dg.map(kD), ...atr.map(kA), ...tar.map(kT)];
     const lidas = lerLidas(), nova = k => lidas.has(k) ? "" : " nova";
     const naoLidas = notifAtuais.filter(k => !lidas.has(k)).length;
