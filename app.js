@@ -538,7 +538,7 @@ ROTAS.galeria = async slug => {
   ]);
   fotos = f; marcadas = new Set(s.map(x => x.foto_id)); curtidasC = new Set(ct.map(x => x.foto_id)); coments = Object.fromEntries(c.map(x => [x.foto_id, x.texto]));
   if (!G.capa_foto_id && fotos[0]) { G.capa_foto_id = fotos[0].id; sb.from("galerias").update({ capa_foto_id: fotos[0].id }).eq("id", G.id).then(() => {}); }
-  if (G.so_entrega && !["entrega", "ajustes"].includes(abaG)) abaG = "entrega";
+  if (G.so_entrega && !["entrega", "design", "ajustes"].includes(abaG)) abaG = "entrega";
   if (!G.so_entrega && G.status === "enviada" && abaG === "fotos" && pintarGaleria.ultima !== G.id) abaG = "selecao";
   pintarGaleria.ultima = G.id;
   pintarGaleria();
@@ -548,7 +548,7 @@ const msgCliente = () => `Oi${G.cliente_nome ? ", " + G.cliente_nome.split(" ")[
 function pintarGaleria() {
   const capaP = fotos.find(f => f.id === G.capa_foto_id) || fotos[0];
   const capaUrl = G.so_entrega ? (G.entrega_capa ? urlEntrega(G.entrega_capa) : "") : capaP ? urlFoto(capaP.caminho) : "";
-  const abas = G.so_entrega ? [["entrega", "Fotos tratadas"], ["ajustes", "Ajustes"]]
+  const abas = G.so_entrega ? [["entrega", "Fotos tratadas"], ["design", "Design"], ["ajustes", "Ajustes"]]
     : [["fotos", `Prévias (${fotos.length})`], ["selecao", `Seleção (${marcadas.size})`], ["design", "Design"], ["entrega", "Fotos tratadas"], ["ajustes", "Ajustes"]];
   const pronta = !G.so_entrega && G.status === "enviada" && !G.entrega_liberada && abaG !== "entrega";
   const sub = G.so_entrega ? [G.cliente_nome, "entrega de fotos tratadas", G.entrega_liberada ? "liberada" : "rascunho"]
@@ -688,9 +688,10 @@ async function abaEntrega() {
         <div class="field"><label class="switch"><input type="checkbox" id="eEnc" ${G.status === "encerrada" ? "checked" : ""}> Marcar trabalho como encerrado</label></div>
         <div class="acoes"><button class="btn fill">Salvar entrega</button>${G.entrega_liberada ? `<button type="button" class="btn ghost" id="copEntrega">Copiar mensagem de entrega</button>` : ""}</div>
       </form>
-      <div class="bloco faixaFoto" style="--foto:url('${capa ? esc(urlEntrega(capa)) : ""}');min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;padding:24px">
+      <div class="bloco" style="background:#222 ${capa ? `url('${esc(urlEntrega(capa))}')` : ""} center 35%/cover no-repeat;color:#fff;min-height:260px;display:flex;flex-direction:column;justify-content:flex-end;padding:24px;box-shadow:inset 0 -140px 120px -40px rgba(0,0,0,.65)">
         <span class="small" style="opacity:.8">Prévia da capa</span><h2 style="color:#fff;font-size:24px;font-weight:400;margin-top:6px">${esc(G.entrega_titulo || G.titulo)}</h2>
         <span class="small" style="opacity:.8">${entregas.length} fotos · ${mb(total)}</span>
+        <span class="small" style="opacity:.75;margin-top:8px">Para trocar a capa, clique na ★ da foto. Para mudar o visual (capa, tema, fonte), use a aba Design.</span>
       </div>
     </div>
     </div>`;
@@ -1854,12 +1855,14 @@ function previaDesign(d, capaUrl, imgs) {
     <div class="pvGrade">${imgs.slice(0, 8).map((u, i) => `<span style="background-image:url('${esc(u)}')" class="${i % 3 === 1 ? "alta" : ""}">${i === 1 ? "<em>♥</em>" : ""}</span>`).join("")}</div></div>`;
 }
 let dEdit = null;
-function abaDesign() {
+async function abaDesign() {
   if (!pode("design")) { $("abaConteudo").innerHTML = cadeado("design"); return; }
   dEdit = designDe(G);
-  const capa = fotos.find(f => f.id === G.capa_foto_id) || fotos[0];
-  const capaUrl = capa ? urlFoto(capa.caminho) : "https://images.unsplash.com/photo-1578220375772-9a71d4d2ff82?w=1200&q=70&auto=format&fit=crop";
-  const imgs = fotos.length ? fotos.map(f => urlFoto(f.caminho)) : ["1625832954356-6ddaffc45853", "1560915109-f54ff3d7664c", "1644901381402-69804395b4e0", "1600069265050-3555d89d187b", "1612821996907-d3710d7f1351", "1578220375772-9a71d4d2ff82"].map(i => `https://images.unsplash.com/photo-${i}?w=400&q=60&auto=format&fit=crop`);
+  if (G.so_entrega && (!entregas.length || entregas[0].galeria_id !== G.id)) entregas = await q(sb.from("entregas").select("*").eq("galeria_id", G.id).order("ordem"));
+  const base = G.so_entrega ? entregas.map(e => ({ id: e.id, url: urlEntrega(e.caminho), cam: e.caminho })) : fotos.map(f => ({ id: f.id, url: urlFoto(f.caminho), cam: f.caminho }));
+  const capa = G.so_entrega ? base.find(f => f.cam === G.entrega_capa) || base[0] : base.find(f => f.id === G.capa_foto_id) || base[0];
+  const capaUrl = capa ? capa.url : "https://images.unsplash.com/photo-1578220375772-9a71d4d2ff82?w=1200&q=70&auto=format&fit=crop";
+  const imgs = base.length ? base.slice(0, 24).map(f => f.url) : ["1625832954356-6ddaffc45853", "1560915109-f54ff3d7664c", "1644901381402-69804395b4e0", "1600069265050-3555d89d187b", "1612821996907-d3710d7f1351", "1578220375772-9a71d4d2ff82"].map(i => `https://images.unsplash.com/photo-${i}?w=400&q=60&auto=format&fit=crop`);
   const grupo = (k, titulo) => `<div class="field"><span class="rotulo">${titulo}</span><div class="opD opD-${k}" role="radiogroup" aria-label="${titulo}">${OPC_D[k].map(([v, n, dsc]) => `<button type="button" role="radio" data-k="${k}" data-v="${v}" aria-checked="${dEdit[k] === v}"><span class="ico-${k}-${v}"></span><b>${n}</b><small>${dsc}</small></button>`).join("")}</div></div>`;
   $("abaConteudo").innerHTML = `
     <div class="designGrid">

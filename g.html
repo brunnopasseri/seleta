@@ -128,6 +128,24 @@ body.t-claro{background:#f7f5f1;color:#171717}
 .tile .fav{position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.92);color:#111;font-size:11px;font-weight:500;border-radius:999px;padding:3px 9px 3px 7px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .prazoTag{display:inline-block;margin-top:10px;font-size:12px;letter-spacing:.08em;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.15);backdrop-filter:blur(6px)}
 .prazoTag.urg{background:#fff;color:#111;font-weight:500}
+.heroE{color:#fff}
+.heroE::before{inset:0!important;filter:brightness(.62)!important;transform:none!important}
+.c-centro .heroE::before{filter:brightness(.5)!important}
+.c-dividida .heroE{background:#141414;justify-content:flex-start;min-height:min(82vh,780px)}
+.t-claro.c-dividida .heroE{background:#f7f5f1;color:#171717}
+.c-dividida .heroE::before{inset:0 50% 0 0!important;filter:none!important}
+.c-dividida .heroE .txt{margin-left:50%;width:50%;padding:40px 5vw}
+.c-dividida .heroE .topo{left:50%}
+.t-claro.c-dividida .heroE #eInfo,.t-claro.c-minimal .heroE #eInfo{color:#555}
+.c-moldura .heroE{background:transparent;min-height:min(86vh,820px)}
+.c-moldura .heroE::before{inset:clamp(14px,3.5vw,44px)!important;border-radius:4px}
+.c-minimal .heroE{background:transparent;min-height:0;padding:16vh 0 4vh;color:inherit}
+.c-minimal .heroE::before{display:none}
+.c-minimal .heroE #eInfo{color:inherit;opacity:.7}
+.t-claro.c-moldura .heroE .topo,.t-claro.c-minimal .heroE .topo,.t-claro.c-dividida .heroE .topo{color:#171717}
+.t-claro.c-dividida .heroE .btn,.t-claro.c-minimal .heroE .btn{border-color:#171717;color:#171717}.t-claro.c-dividida .heroE .btn.fill,.t-claro.c-minimal .heroE .btn.fill{background:#171717;color:#fff}
+@media(max-width:760px){.c-dividida .heroE{flex-direction:column;justify-content:flex-end;min-height:86vh}.c-dividida .heroE::before{inset:0 0 45% 0!important}.c-dividida .heroE .txt{margin:55vh 0 0;width:100%;padding:24px 16px 40px}.c-dividida .heroE .topo{left:0}}
+
 /* proteção */
 .protegido img{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 .protegido.borrado .tile img,.protegido.borrado #cImg,.protegido.borrado .hero{filter:blur(28px)!important;transition:filter .05s}
@@ -209,7 +227,7 @@ body.t-claro{background:#f7f5f1;color:#171717}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="i18n.js?v=17"></script>
+<script src="i18n.js?v=18"></script>
 <script src="config.js?v=27"></script>
 <script src="g.js?v=16"></script>
 </body>
