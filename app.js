@@ -35,7 +35,7 @@ function formulario({ titulo, campos, botao = "Salvar", extra = "", aoSalvar, ao
     if (c.tipo === "select") inp = `<select id="f_${c.id}">${c.opcoes.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? "selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
     else if (c.tipo === "area") inp = `<textarea id="f_${c.id}" style="font-family:Montserrat;min-height:80px">${esc(v)}</textarea>`;
     else inp = `<input id="f_${c.id}" type="${c.tipo || "text"}" value="${esc(v)}" ${c.req ? "required" : ""} ${c.tipo === "number" ? 'min="0" step="0.01" inputmode="decimal"' : ""} ${c.ph ? `placeholder="${esc(c.ph)}"` : ""}>`;
-    return `<div class="field" ${c.largo ? 'style="grid-column:1/-1"' : ""}><label for="f_${c.id}">${esc(c.rotulo)}</label>${inp}</div>`;
+    return `<div class="field${c.oculto ? " hide" : ""}" ${c.largo ? 'style="grid-column:1/-1"' : ""}><label for="f_${c.id}">${esc(c.rotulo)}</label>${inp}${c.ajuda ? `<span class="small mute" style="display:block;margin-top:6px;line-height:1.45">${esc(c.ajuda)}</span>` : ""}</div>`;
   };
   $("modalCaixa").innerHTML = `<form id="fModal"><h2 id="modalTitulo">${esc(titulo)}</h2><div class="grid2">${campos.map(campo).join("")}</div>${extra}
     <div class="row" style="margin-top:8px"><button class="btn fill">${esc(botao)}</button><button type="button" class="btn ghost" id="fCancelar">Cancelar</button>${aoExcluir ? '<span class="grow"></span><button type="button" class="link-btn" id="fExcluir">Excluir</button>' : ""}</div></form>`;
@@ -297,7 +297,18 @@ const ir = h => { if (location.hash === h) rota(); else location.hash = h; };
 /* listas usadas em vários formulários */
 const listaClientes = () => q(sb.from("clientes").select("id,nome,whatsapp").order("nome"));
 const listaTrabalhos = () => q(sb.from("trabalhos").select("id,titulo,data,cliente_id").neq("status", "cancelado").order("data", { ascending: false, nullsFirst: false }).limit(200));
-const opcClientes = cs => [["", "— sem cliente —"], ...cs.map(c => [c.id, c.nome])];
+const opcClientes = (cs, novo) => [["", "— sem cliente —"], ...(novo ? [["__novo", "+ Cadastrar cliente novo"]] : []), ...cs.map(c => [c.id, c.nome])];
+const campoClienteNovo = { id: "novo_cliente", rotulo: "Nome do cliente novo", ph: "Ex.: Sophia Rêgo", oculto: true, ajuda: "Ele entra na sua lista de Clientes. Depois você completa WhatsApp e e-mail por lá." };
+function ligarClienteNovo() {
+  const s = $("f_cliente_id"), n = $("f_novo_cliente"); if (!s || !n) return;
+  s.addEventListener("change", () => { const on = s.value === "__novo"; n.closest(".field").classList.toggle("hide", !on); n.required = on; if (on) n.focus(); });
+}
+async function resolverCliente(v, cs) {
+  if (v.cliente_id !== "__novo") { const c = cs.find(x => x.id === v.cliente_id); return { id: c?.id || null, nome: c?.nome || null }; }
+  if (!v.novo_cliente) return { id: null, nome: null };
+  const c = await q(sb.from("clientes").insert({ nome: v.novo_cliente }).select("id,nome").single());
+  return { id: c.id, nome: c.nome };
+}
 const opcTrabalhos = ts => [["", "— nenhum —"], ...ts.map(t => [t.id, t.titulo + (t.data ? " · " + dataBR(t.data) : "")])];
 
 /* ============ INÍCIO ============ */
@@ -456,18 +467,32 @@ async function novaEntrega() {
     titulo: "Nova entrega", botao: "Criar entrega",
     campos: [
       { id: "titulo", rotulo: "Título que o cliente vai ver", req: true, ph: "Ensaio Sophia · Novembro" },
-      { id: "cliente_id", rotulo: "Cliente", tipo: "select", opcoes: opcClientes(cs) },
-      { id: "trabalho_id", rotulo: "Trabalho da agenda", tipo: "select", opcoes: opcTrabalhos(ts) },
-      { id: "mensagem", rotulo: "Recado para o cliente (opcional)", tipo: "area", largo: true, ph: "Foi um prazer fotografar vocês 🤍" }
+      { id: "cliente_id", rotulo: "Cliente", tipo: "select", opcoes: opcClientes(cs, true) },
+      campoClienteNovo,
+      { id: "trabalho_id", rotulo: "Trabalho da agenda (opcional)", tipo: "select", opcoes: opcTrabalhos(ts), ajuda: "Se esse ensaio está na sua Agenda, escolha aqui. Quando você liberar a entrega, o trabalho fica como Entregue sozinho." },
+      { id: "mensagem", rotulo: "Recado para o cliente (opcional)", tipo: "area", largo: true, ph: "Foi um prazer fotografar vocês 🤍", ajuda: "Aparece para o cliente na página de entrega, logo acima das fotos." }
     ],
+    extra: `<div class="field" style="margin-top:4px"><label>Fotos prontas</label>
+      <label class="soltar" for="nEArq" id="nESoltar" style="padding:18px"><strong>Escolher as fotos editadas</strong><br><span class="small mute" id="nEInfo">Pode selecionar todas de uma vez. A primeira vira a capa (dá para trocar depois).</span>
+      <input id="nEArq" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" multiple class="hide"></label></div>
+      <div class="field"><label class="switch"><input type="checkbox" id="nELib" checked> Liberar o download para o cliente assim que as fotos terminarem de subir</label></div>`,
     aoSalvar: async v => {
-      const cli = cs.find(c => c.id === v.cliente_id);
-      const g = await q(sb.from("galerias").insert({ slug: await slugAlbumLivre(v.titulo), titulo: v.titulo, entrega_titulo: v.titulo, so_entrega: true, cliente_id: v.cliente_id || null, cliente_nome: cli?.nome || null,
+      const arqs = [...($("nEArq")?.files || [])], lib = $("nELib")?.checked;
+      const cli = await resolverCliente(v, cs);
+      const g = await q(sb.from("galerias").insert({ slug: await slugAlbumLivre(v.titulo), titulo: v.titulo, entrega_titulo: v.titulo, so_entrega: true, cliente_id: cli.id, cliente_nome: cli.nome,
         trabalho_id: v.trabalho_id || null, fotos_incluidas: 0, permitir_extras: false, mostrar_pacote: false, mensagem: v.mensagem || null }).select("slug").single());
+      if (arqs.length) entregaPendente = { slug: g.slug, arqs, lib };
       abaG = "entrega"; pintarGaleria.ultima = null; ir("#/galeria/" + g.slug);
     }
   });
+  ligarClienteNovo();
+  const zE = $("nESoltar"), aE = $("nEArq"), info = () => { const n = aE.files.length; $("nEInfo").textContent = n ? `${n} foto${n > 1 ? "s" : ""} escolhida${n > 1 ? "s" : ""}. A primeira vira a capa (dá para trocar depois).` : "Pode selecionar todas de uma vez. A primeira vira a capa (dá para trocar depois)."; };
+  aE.onchange = info;
+  ["dragenter", "dragover"].forEach(t => zE.addEventListener(t, ev => { ev.preventDefault(); zE.classList.add("ativo"); }));
+  ["dragleave", "drop"].forEach(t => zE.addEventListener(t, ev => { ev.preventDefault(); zE.classList.remove("ativo"); }));
+  zE.addEventListener("drop", ev => { try { const dt = new DataTransfer(); [...ev.dataTransfer.files].filter(f => /image\//.test(f.type)).forEach(f => dt.items.add(f)); aE.files = dt.files; info(); } catch {} });
 }
+let entregaPendente = null;
 
 async function novaGaleria(pre = {}) {
   const lim = LIMITE_GAL[nivelAtual()] ?? 15;
@@ -480,8 +505,9 @@ async function novaGaleria(pre = {}) {
     titulo: "Nova galeria", botao: "Criar galeria",
     campos: [
       { id: "titulo", rotulo: "Nome da galeria", req: true, ph: "Ensaio Sophia", valor: pre.titulo },
-      { id: "cliente_id", rotulo: "Cliente", tipo: "select", opcoes: opcClientes(cs), valor: pre.cliente_id },
-      { id: "trabalho_id", rotulo: "Trabalho da agenda", tipo: "select", opcoes: opcTrabalhos(ts), valor: pre.trabalho_id },
+      { id: "cliente_id", rotulo: "Cliente", tipo: "select", opcoes: opcClientes(cs, true), valor: pre.cliente_id },
+      campoClienteNovo,
+      { id: "trabalho_id", rotulo: "Trabalho da agenda (opcional)", tipo: "select", opcoes: opcTrabalhos(ts), valor: pre.trabalho_id, ajuda: "Liga a galeria a um ensaio que já está na sua Agenda." },
       { id: "prazo", rotulo: "Prazo para escolher", tipo: "date" },
       { id: "fotos_incluidas", rotulo: "Fotos incluídas no pacote", tipo: "number", valor: 20 },
       { id: "preco_extra", rotulo: "Valor da foto extra (R$)", tipo: "number", valor: 20 },
@@ -490,12 +516,13 @@ async function novaGaleria(pre = {}) {
       { id: "mensagem", rotulo: "Recado para o cliente (aparece na galeria)", tipo: "area", largo: true, ph: "Escolha suas favoritas com calma 🤍" }
     ],
     aoSalvar: async v => {
-      const cli = cs.find(c => c.id === v.cliente_id);
-      const g = await q(sb.from("galerias").insert({ slug: await slugAlbumLivre(v.titulo), titulo: v.titulo, cliente_id: v.cliente_id || null, cliente_nome: cli?.nome || null, trabalho_id: v.trabalho_id || null,
+      const cli = await resolverCliente(v, cs);
+      const g = await q(sb.from("galerias").insert({ slug: await slugAlbumLivre(v.titulo), titulo: v.titulo, cliente_id: cli.id, cliente_nome: cli.nome, trabalho_id: v.trabalho_id || null,
         prazo: v.prazo || null, fotos_incluidas: Math.round(v.fotos_incluidas), preco_extra: v.preco_extra, mostrar_pacote: v.mostrar_pacote, permitir_extras: v.permitir_extras, mensagem: v.mensagem || null }).select("slug").single());
       ir("#/galeria/" + g.slug);
     }
   });
+  ligarClienteNovo();
 }
 
 /* --- uma galeria --- */
@@ -636,24 +663,8 @@ async function abaEntrega() {
   const total = entregas.reduce((s, e) => s + +e.bytes, 0);
   const capa = G.entrega_capa || entregas[0]?.caminho;
   $("abaConteudo").innerHTML = `
-    <div class="duas" style="margin-top:0;align-items:start">
-      <form class="bloco" id="fEntrega">
-        <h2>Página de entrega</h2>
-        <p class="mute small" style="margin-bottom:16px">O cliente abre o mesmo link e código. Quando liberada, ele vê a capa, o título e as fotos para baixar.</p>
-        <div class="field"><label for="eTit">Título da entrega</label><input id="eTit" value="${esc(G.entrega_titulo || G.titulo)}" placeholder="Ex.: Ensaio Sophia · Novembro 2026"></div>
-        <div class="field"><label class="switch"><input type="checkbox" id="eLib" ${G.entrega_liberada ? "checked" : ""}> Liberar o download para o cliente</label></div>
-        <details style="margin-bottom:14px"><summary class="small" style="cursor:pointer">Prefere entregar por link externo (Drive, WeTransfer)?</summary>
-          <div class="field" style="margin-top:10px"><label for="eLink">Link externo (opcional)</label><input id="eLink" type="url" placeholder="https://drive.google.com/…" value="${esc(G.link_entrega || "")}"></div></details>
-        <div class="field"><label class="switch"><input type="checkbox" id="eEnc" ${G.status === "encerrada" ? "checked" : ""}> Marcar trabalho como encerrado</label></div>
-        <div class="acoes"><button class="btn fill">Salvar entrega</button>${G.entrega_liberada ? `<button type="button" class="btn ghost" id="copEntrega">Copiar mensagem de entrega</button>` : ""}</div>
-      </form>
-      <div class="bloco faixaFoto" style="--foto:url('${capa ? esc(urlEntrega(capa)) : ""}');min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;padding:24px">
-        <span class="small" style="opacity:.8">Prévia da capa</span><h2 style="color:#fff;font-size:24px;font-weight:400;margin-top:6px">${esc(G.entrega_titulo || G.titulo)}</h2>
-        <span class="small" style="opacity:.8">${entregas.length} fotos · ${mb(total)}</span>
-      </div>
-    </div>
-    <div class="sec">
-      <div class="cabeca" style="margin-bottom:12px"><h2>Fotos finais (${entregas.length})</h2>
+    <div class="sec" style="margin-top:0">
+      <div class="cabeca" style="margin-bottom:12px"><h2>1. Suba as fotos editadas (${entregas.length})</h2>
         <div class="row"><label for="eQual" class="small mute">Qualidade</label><select id="eQual" style="width:auto"><option value="otimizada">Otimizada · até 3000 px (recomendado)</option><option value="original">Original · arquivo como está</option></select></div></div>
       <label class="soltar" id="soltarE" for="arqE"><strong>Arraste as fotos editadas aqui ou clique pra escolher</strong><br>
         <span class="small mute">Sem marca d'água. Na opção otimizada, cada foto fica com uns 1,5 MB, ótima pra imprimir e postar.</span>
@@ -666,6 +677,22 @@ async function abaEntrega() {
           <div class="acts"><button data-capa="${esc(e.caminho)}" title="Usar como capa da entrega" aria-label="Usar ${esc(e.nome_arquivo)} como capa">★</button><button data-del="${e.id}" title="Excluir" aria-label="Excluir ${esc(e.nome_arquivo)}">×</button></div>
           <span class="nome">${esc(e.nome_arquivo)} · ${mb(e.bytes)}</span>
         </div>`).join("") : `<div class="vazio" style="grid-column:1/-1">Nenhuma foto final ainda.</div>`}</div>
+    <div class="duas" style="margin-top:28px;align-items:start">
+      <form class="bloco" id="fEntrega">
+        <h2>2. Libere para o cliente</h2>
+        <p class="mute small" style="margin-bottom:16px">Com as fotos acima, marque “Liberar o download” e salve. Depois é só copiar a mensagem com o link e o código e mandar para o cliente.</p>
+        <div class="field"><label for="eTit">Título da entrega</label><input id="eTit" value="${esc(G.entrega_titulo || G.titulo)}" placeholder="Ex.: Ensaio Sophia · Novembro 2026"></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="eLib" ${G.entrega_liberada ? "checked" : ""}> Liberar o download para o cliente</label></div>
+        <details style="margin-bottom:14px"><summary class="small" style="cursor:pointer">Prefere entregar por link externo (Drive, WeTransfer)?</summary>
+          <div class="field" style="margin-top:10px"><label for="eLink">Link externo (opcional)</label><input id="eLink" type="url" placeholder="https://drive.google.com/…" value="${esc(G.link_entrega || "")}"></div></details>
+        <div class="field"><label class="switch"><input type="checkbox" id="eEnc" ${G.status === "encerrada" ? "checked" : ""}> Marcar trabalho como encerrado</label></div>
+        <div class="acoes"><button class="btn fill">Salvar entrega</button>${G.entrega_liberada ? `<button type="button" class="btn ghost" id="copEntrega">Copiar mensagem de entrega</button>` : ""}</div>
+      </form>
+      <div class="bloco faixaFoto" style="--foto:url('${capa ? esc(urlEntrega(capa)) : ""}');min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;padding:24px">
+        <span class="small" style="opacity:.8">Prévia da capa</span><h2 style="color:#fff;font-size:24px;font-weight:400;margin-top:6px">${esc(G.entrega_titulo || G.titulo)}</h2>
+        <span class="small" style="opacity:.8">${entregas.length} fotos · ${mb(total)}</span>
+      </div>
+    </div>
     </div>`;
   $("fEntrega").onsubmit = async e => {
     e.preventDefault();
@@ -684,6 +711,7 @@ async function abaEntrega() {
     try { await navigator.clipboard.writeText(m); toast("Mensagem copiada"); } catch { prompt("Copie a mensagem:", m); }
   };
   $("arqE").onchange = ev => { enviarEntrega(ev.target.files); ev.target.value = ""; };
+  if (entregaPendente && entregaPendente.slug === G.slug) { const p = entregaPendente; entregaPendente = null; enviarEntrega(p.arqs, p.lib); }
   const z = $("soltarE");
   ["dragenter", "dragover"].forEach(t => z.addEventListener(t, ev => { ev.preventDefault(); z.classList.add("ativo"); }));
   ["dragleave", "drop"].forEach(t => z.addEventListener(t, ev => { ev.preventDefault(); z.classList.remove("ativo"); }));
@@ -710,7 +738,7 @@ async function otimizarFinal(file) {
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
   return await new Promise(r => c.toBlob(r, "image/jpeg", 0.9));
 }
-async function enviarEntrega(files) {
+async function enviarEntrega(files, liberar = false) {
   files = [...files].filter(f => /image\//.test(f.type));
   if (!files.length) return;
   const otim = $("eQual").value === "otimizada", gid = G.id;
@@ -736,6 +764,13 @@ async function enviarEntrega(files) {
   };
   await Promise.all([trab(), trab()]);
   atualizarUso();
+  if (liberar && G?.id === gid && entregas.length) {
+    try {
+      Object.assign(G, await q(sb.from("galerias").update({ entrega_liberada: true, entrega_capa: G.entrega_capa || entregas[0].caminho }).eq("id", gid).select().single()));
+      if (G.trabalho_id) await sb.from("trabalhos").update({ status: "entregue" }).eq("id", G.trabalho_id);
+      pintarGaleria(); toast("Fotos enviadas e entrega liberada. Agora é só copiar a mensagem e mandar ao cliente."); return;
+    } catch (err) { erro(err); }
+  }
   if (G?.id === gid) { toast(falhas ? `${files.length - falhas} enviadas, ${falhas} com erro${grandes ? " (arquivo acima de 50 MB)" : ""}` : `${files.length} fotos finais enviadas`); if (abaG === "entrega") abaEntrega(); }
 }
 
